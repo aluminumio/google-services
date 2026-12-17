@@ -9,6 +9,10 @@ module GoogleServices
       'https://www.googleapis.com/auth/calendar',
       'https://www.googleapis.com/auth/calendar.events'
     ].freeze
+    EVENT_OPTIONS = %i[
+      color_id conference_data guests_can_invite_others guests_can_modify guests_can_see_other_guests
+      recurrence reminders transparency visibility
+    ].freeze
 
     def initialize(credentials, calendar_id: nil)
       super(credentials)
@@ -17,12 +21,15 @@ module GoogleServices
     end
 
     def create_event(title:, start_time:, duration: 60, description: nil, 
-                     location: nil, attendees: [], time_zone: nil, **options)
+                     location: nil, attendees: [], time_zone: nil, end_time: nil, **options)
+      unknown = options.keys.map(&:to_sym) - EVENT_OPTIONS
+      raise ArgumentError, "Unknown event options: #{unknown.join(', ')}" if unknown.any?
+
       with_error_handling do
         @service.authorization = user_credentials(scopes: API_SCOPES)
         
         # Calculate end time from duration (in minutes)
-        end_time = options[:end_time] || (start_time + duration.minutes)
+        end_time ||= start_time + duration.minutes
 
         event = Google::Apis::CalendarV3::Event.new(
           summary: title,
@@ -45,7 +52,7 @@ module GoogleServices
 
         # Add any additional options
         options.each do |key, value|
-          event.send("#{key}=", value) if event.respond_to?("#{key}=")
+          event.public_send("#{key}=", value)
         end
 
         result = @service.insert_event(@calendar_id, event)

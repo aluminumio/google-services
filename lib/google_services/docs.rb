@@ -5,7 +5,7 @@ module GoogleServices
   class Docs < Base
     API_SCOPES = [
       'https://www.googleapis.com/auth/documents',
-      'https://www.googleapis.com/auth/drive'
+      'https://www.googleapis.com/auth/drive.file'
     ].freeze
 
     def initialize(credentials)
@@ -100,7 +100,7 @@ module GoogleServices
         
         if folder
           folder_id = find_folder(folder)
-          query_parts << "'#{folder_id}' in parents" if folder_id
+          query_parts << "'#{escape_query(folder_id)}' in parents" if folder_id
         end
         
         response = @drive_service.list_files(
@@ -138,7 +138,7 @@ module GoogleServices
         
         if parent_folder
           parent_id = find_folder(parent_folder)
-          query_parts << "'#{parent_id}' in parents" if parent_id
+          query_parts << "'#{escape_query(parent_id)}' in parents" if parent_id
         end
         
         response = @drive_service.list_files(
@@ -167,7 +167,7 @@ module GoogleServices
         folder_id = find_folder(folder_name)
         raise NotFoundError, "Folder '#{folder_name}' not found" unless folder_id
         
-        query = "'#{folder_id}' in parents and trashed=false"
+        query = "'#{escape_query(folder_id)}' in parents and trashed=false"
         
         response = @drive_service.list_files(
           q: query,
@@ -278,9 +278,13 @@ module GoogleServices
     end
 
     def find_folder(folder_name)
-      query = "name='#{folder_name}' and mimeType='application/vnd.google-apps.folder' and trashed=false"
+      query = "name='#{escape_query(folder_name)}' and mimeType='application/vnd.google-apps.folder' and trashed=false"
       response = @drive_service.list_files(q: query, fields: 'files(id)', page_size: 1)
       response.files.first&.id
+    end
+
+    def escape_query(value)
+      value.to_s.gsub(/[\\']/) { |char| "\\#{char}" }
     end
 
     def move_to_folder(file_id, folder_id)

@@ -7,13 +7,6 @@ require "google_services/docs"
 require "google_services/meet"
 require "google_services/value_objects"
 
-# Only load CLI if Thor is available
-begin
-  require "google_services/cli"
-rescue LoadError
-  # CLI not available
-end
-
 module GoogleServices
   class << self
     attr_writer :configuration

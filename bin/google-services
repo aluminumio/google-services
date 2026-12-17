@@ -2,6 +2,10 @@
 
 require 'bundler/setup'
 require 'google_services'
-require 'google_services/cli'
+begin
+  require 'google_services/cli'
+rescue LoadError => e
+  abort "The google-services CLI needs: gem install dotenv thor tty-prompt tty-table launchy webrick (#{e.message})"
+end
 
-GoogleServices::CLI.start(ARGV) 
+GoogleServices::CLI.start(ARGV)

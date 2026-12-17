@@ -6,6 +6,11 @@ require 'yaml'
 require 'dotenv/load'
 require 'webrick'
 require 'launchy'
+require 'erb'
+require 'securerandom'
+require 'digest'
+require 'base64'
+require 'active_support/security_utils'
 
 module GoogleServices
   class CalendarCLI < Thor
@@ -511,6 +516,9 @@ module GoogleServices
 
     def perform_oauth_flow(client_id, client_secret)
       require 'oauth2'
+      state = SecureRandom.urlsafe_base64(32)
+      code_verifier = SecureRandom.urlsafe_base64(64)
+      code_challenge = Base64.urlsafe_encode64(Digest::SHA256.digest(code_verifier), padding: false)
       
       # Create OAuth client
       client = OAuth2::Client.new(
@@ -533,10 +541,13 @@ module GoogleServices
         scope: [
           'https://www.googleapis.com/auth/calendar',
           'https://www.googleapis.com/auth/documents',
-          'https://www.googleapis.com/auth/drive'
+          'https://www.googleapis.com/auth/drive.file'
         ].join(' '),
         access_type: 'offline',
-        prompt: 'consent'
+        prompt: 'consent',
+        state: state,
+        code_challenge: code_challenge,
+        code_challenge_method: 'S256'
       )
       
       say "\n🌐 Opening browser for authentication..."
@@ -545,10 +556,10 @@ module GoogleServices
       
       # Start local server to receive callback
       authorization_code = nil
-      server = WEBrick::HTTPServer.new(Port: 3000, Logger: WEBrick::Log.new(nil, 0), AccessLog: [])
+      server = WEBrick::HTTPServer.new(BindAddress: '127.0.0.1', Port: 3000, Logger: WEBrick::Log.new(nil, 0), AccessLog: [])
       
       server.mount_proc '/users/auth/google_oauth2/callback' do |req, res|
-        authorization_code = req.query['code']
+        authorization_code, error = oauth_callback(req.query, state)
         if authorization_code
           res.body = <<~HTML
             <!DOCTYPE html>
@@ -566,7 +577,6 @@ module GoogleServices
           res.status = 200
           res['Content-Type'] = 'text/html; charset=UTF-8'
         else
-          error = req.query['error'] || 'Unknown error'
           res.body = <<~HTML
             <!DOCTYPE html>
             <html>
@@ -576,7 +586,7 @@ module GoogleServices
               </head>
               <body style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
                 <h1 style="color: #dc3545;">❌ Authentication Failed</h1>
-                <p>Error: #{error}</p>
+                <p>Error: #{ERB::Util.h(error)}</p>
                 <p>Please try again.</p>
               </body>
             </html>
@@ -599,7 +609,8 @@ module GoogleServices
       # Exchange code for tokens
       token = client.auth_code.get_token(
         authorization_code,
-        redirect_uri: callback_url
+        redirect_uri: callback_url,
+        code_verifier: code_verifier
       )
       
       {
@@ -607,6 +618,13 @@ module GoogleServices
         refresh_token: token.refresh_token,
         expires_at: Time.at(token.expires_at)
       }
+    end
+
+    def oauth_callback(query, expected_state)
+      return [nil, 'Invalid state'] unless ActiveSupport::SecurityUtils.secure_compare(query['state'].to_s, expected_state)
+      return [nil, query['error'] || 'Unknown error'] unless query['code']
+
+      [query['code'], nil]
     end
 
     def load_config
@@ -620,7 +638,10 @@ module GoogleServices
 
     def save_config(config)
       path = File.expand_path(options[:config])
-      File.write(path, config.to_yaml)
+      File.open(path, File::WRONLY | File::CREAT | File::TRUNC, 0o600) do |file|
+        file.chmod(0o600)
+        file.write(config.to_yaml)
+      end
     end
   end
 end 
