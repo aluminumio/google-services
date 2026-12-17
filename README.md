@@ -29,7 +29,7 @@ end
 
 ### Using .env Files
 
-For development, you can use a `.env` file to store your Google credentials:
+The CLI (not the library) reads a `.env` file for your Google credentials:
 
 1. Copy `.env.example` to `.env`:
    ```bash
@@ -42,7 +42,7 @@ For development, you can use a `.env` file to store your Google credentials:
    GOOGLE_CLIENT_SECRET=your_actual_client_secret
    ```
 
-3. The gem will automatically load these environment variables and display a warning when they're being used.
+3. The CLI loads these environment variables and displays a warning when they're being used. The library never loads `.env`.
 
 **⚠️ WARNING:** Never commit your `.env` file to version control! It's already included in `.gitignore`.
 
@@ -145,6 +145,12 @@ meeting = meet.create_space(access_type: 'OPEN')
 
 The CLI tool provides a convenient way to interact with Google services from the command line.
 
+The library does not depend on the CLI's gems. Install them to use the CLI:
+
+```bash
+gem install dotenv thor tty-prompt tty-table launchy webrick
+```
+
 ### Authentication
 
 Before using any commands, you must authenticate with Google:
@@ -157,7 +163,11 @@ google-services login
 This will:
 1. Prompt for your Google Client ID and Secret (or use them from `.env`)
 2. Open a browser for Google OAuth authentication
-3. Save your access and refresh tokens for future use
+3. Save your access and refresh tokens to `~/.google-services.yml`, readable by you only (mode 0600)
+
+The callback server listens on 127.0.0.1:3000 only. The flow uses a random `state` and PKCE (S256).
+
+The CLI asks for `drive.file`, not full `drive`: `docs list`, `docs folders`, `docs folder` and `docs delete-folder` see only the files and folders that this app created.
 
 **Important:** Make sure to add `http://localhost:3000/users/auth/google_oauth2/callback` to your OAuth 2.0 redirect URIs in the Google Cloud Console.
 
